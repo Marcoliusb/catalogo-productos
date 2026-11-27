@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catálogo Digital | Consulta por WhatsApp</title>
+    <!-- Tailwind CSS vía CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome para iconografía -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Librería ligera QRCode.js vía CDN para generación dinámica del código QR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Fuente Inter desde Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Ocultar barra de desplazamiento en píldoras móviles manteniendo el scroll táctil */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.98); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .animate-modal {
+            animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Centrar el canvas/imagen generado por qrcode.js */
+        #qrcode-container img,
+        #qrcode-container canvas {
+            margin: 0 auto;
+            border-radius: 0.75rem;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-emerald-500 selection:text-white flex flex-col min-h-screen">
+
+    <!-- ===================================================================== -->
+    <!-- BARRA SUPERIOR STICKY (Nombre, Buscador y Botón Discreto Compartir/QR) -->
+    <!-- ===================================================================== -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3.5 gap-3">
+                
+                <!-- Identidad de la tienda + Botón Compartir/QR en móvil -->
+                <div class="flex items-center justify-between gap-2">
+                    <a href="#" onclick="resetFilters(event)" class="flex items-center gap-3 group min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:bg-emerald-600 transition-colors">
+                            <i class="fa-solid fa-bag-shopping text-base"></i>
+                        </div>
+                        <div class="truncate">
+                            <h1 id="header-store-name" class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-none truncate">
+                                ATELIER &amp; CO.
+                            </h1>
+                            <p id="header-store-desc" class="text-xs text-slate-500 font-medium mt-1 truncate">
+                                Catálogo Curado • Consulta directa vía WhatsApp
+                            </p>
+                        </div>
+                    </a>
+
+                    <!-- Botón discreto Compartir / QR (Móvil) -->
+                    <button 
+                        onclick="openShareModal()" 
+                        aria-label="Compartir catálogo o ver código QR"
+                        class="md:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all active:scale-95 shrink-0"
+                    >
+                        <i class="fa-solid fa-qrcode text-slate-600"></i>
+                        <span>Compartir / QR</span>
+                    </button>
+                </div>
+
+                <!-- Buscador en tiempo real -->
+                <div class="flex-1 max-w-lg mx-auto w-full">
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                        </div>
+                        <input 
+                            type="text" 
+                            id="search-input" 
+                            oninput="handleSearch(this.value)"
+                            placeholder="Buscar por nombre, categoría o característica..." 
+                            class="w-full pl-10 pr-10 py-2.5 bg-slate-100/90 border border-transparent focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 rounded-xl text-sm transition-all outline-none placeholder:text-slate-400"
+                        >
+                        <button 
+                            id="clear-search-btn" 
+                            onclick="clearSearch()" 
+                            class="hidden absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600"
+                            title="Limpiar búsqueda"
+                        >
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Botón discreto Compartir / QR (Escritorio) -->
+                <div class="hidden md:flex items-center">
+                    <button 
+                        onclick="openShareModal()" 
+                        class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-semibold transition-all active:scale-95 shadow-2xs"
+                        title="Compartir enlace o descargar código QR del catálogo"
+                    >
+                        <i class="fa-solid fa-qrcode text-slate-600 text-sm"></i>
+                        <span>Compartir / QR</span>
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- CONTENIDO PRINCIPAL                                                   -->
+    <!-- ===================================================================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Barra de Píldoras de Categorías y Ordenamiento -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <!-- Píldoras interactivas -->
+            <div id="category-pills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <!-- Generadas dinámicamente por JavaScript -->
+            </div>
+
+            <!-- Selector de ordenamiento -->
+            <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <span id="results-count" class="text-xs font-medium text-slate-500 sm:hidden"></span>
+                <div class="flex items-center gap-2">
+                    <label for="sort-select" class="text-xs font-medium text-slate-500">Ordenar:</label>
+                    <select 
+                        id="sort-select" 
+                        onchange="handleSort(this.value)" 
+                        class="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-500 cursor-pointer shadow-2xs"
+                    >
+                        <option value="default">Relevancia</option>
+                        <option value="price-asc">Precio: menor a mayor</option>
+                        <option value="price-desc">Precio: mayor a menor</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Contador de resultados en escritorio -->
+        <div class="hidden sm:flex items-center justify-between mb-5">
+            <p id="results-count-desktop" class="text-xs font-medium text-slate-500"></p>
+            <p class="text-xs text-slate-400">Haz clic en cualquier artículo para ver especificaciones o consultar disponibilidad</p>
+        </div>
+
+        <!-- Cuadrícula de Productos -->
+        <div id="products-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Tarjetas generadas dinámicamente por JavaScript -->
+        </div>
+
+        <!-- Estado Vacío cuando no hay coincidencias -->
+        <div id="empty-state" class="hidden text-center py-16 px-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+            <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4 text-xl">
+                <i class="fa-solid fa-magnifying-glass"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-900">Sin coincidencias</h3>
+            <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+                No encontramos artículos con los filtros actuales. Prueba buscando otro término o explora todas las categorías.
+            </p>
+            <button onclick="resetFilters()" class="mt-5 inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>Mostrar todo el catálogo</span>
+            </button>
+        </div>
+
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- PIE DE PÁGINA (FOOTER)                                                -->
+    <!-- ===================================================================== -->
+    <footer class="bg-white border-t border-slate-200 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="text-center sm:text-left">
+                    <p id="footer-store-name" class="text-sm font-bold text-slate-900">ATELIER &amp; CO.</p>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Precios expresados en Pesos Mexicanos (MXN) • Catálogo informativo sin pasarela de pago.
+                    </p>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <a id="footer-wa-link" href="#" target="_blank" class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition-colors">
+                        <i class="fa-brands fa-whatsapp text-sm"></i>
+                        <span>Contacto directo</span>
+                    </a>
+                    <span class="text-slate-300">|</span>
+                    <button onclick="openShareModal()" class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">
+                        <i class="fa-solid fa-qrcode"></i>
+                        <span>Compartir / Código QR</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: VISTA RÁPIDA DE PRODUCTO                                     -->
+    <!-- ===================================================================== -->
+    <div id="product-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" onclick="closeProductModal(event)">
+        <div class="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] animate-modal" onclick="event.stopPropagation()">
+            
+            <!-- Cabecera Modal Producto -->
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+                <span id="modal-category" class="text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
+                    Categoría
+                </span>
+                <button onclick="closeProductModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Contenido Modal Producto -->
+            <div class="overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="relative rounded-xl overflow-hidden bg-slate-100 aspect-square border border-slate-200/80">
+                    <img id="modal-image" src="" alt="Detalle del producto" class="w-full h-full object-cover">
+                    <span id="modal-badge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-lg text-xs font-bold shadow-xs"></span>
+                </div>
+
+                <div class="flex flex-col justify-between">
+                    <div>
+                        <h2 id="modal-title" class="text-xl font-bold text-slate-900 leading-snug"></h2>
+                        <p id="modal-price" class="text-2xl font-extrabold text-slate-900 mt-2"></p>
+                        <p id="modal-description" class="text-sm text-slate-600 mt-3 leading-relaxed"></p>
+
+                        <!-- Especificaciones -->
+                        <div class="mt-5 pt-4 border-t border-slate-100">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Especificaciones</h3>
+                            <ul id="modal-specs" class="space-y-1.5 text-sm text-slate-700">
+                                <!-- Lista dinámica -->
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Botón de acción WhatsApp -->
+                    <div class="mt-6 pt-4 border-t border-slate-100">
+                        <a 
+                            id="modal-wa-btn" 
+                            href="#" 
+                            target="_blank" 
+                            class="w-full inline-flex items-center justify-center gap-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-all active:scale-[0.98]"
+                        >
+                            <i class="fa-brands fa-whatsapp text-lg"></i>
+                            <span>Consultar por WhatsApp</span>
+                        </a>
+                        <p id="modal-soldout-note" class="hidden text-center text-xs text-slate-500 mt-2">
+                            Este artículo aparece como agotado. Consulta fecha de resurtido por WhatsApp.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: COMPARTIR CATÁLOGO Y CÓDIGO QR DINÁMICO                      -->
+    <!-- ===================================================================== -->
+    <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" onclick="closeShareModal(event)">
+        <div class="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-100 animate-modal" onclick="event.stopPropagation()">
+            
+            <!-- Cabecera Modal QR -->
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-qrcode text-slate-700"></i>
+                    <h3 class="text-sm font-bold text-slate-900">Compartir Catálogo</h3>
+                </div>
+                <button onclick="closeShareModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Cuerpo Modal QR -->
+            <div class="p-6 text-center">
+                <p class="text-xs text-slate-500 mb-4">
+                    Escanea este código con la cámara de tu celular o comparte el enlace directo al catálogo.
+                </p>
+
+                <!-- Contenedor del QR generado dinámicamente -->
+                <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 inline-block mx-auto shadow-2xs">
+                    <div id="qrcode-container" class="w-48 h-48 flex items-center justify-center bg-white rounded-xl p-2"></div>
+                </div>
+
+                <!-- Vista previa de la URL actual -->
+                <div class="mt-4 bg-slate-100 rounded-xl px-3 py-2 flex items-center justify-between gap-2 border border-slate-200/60">
+                    <span id="current-url-text" class="text-xs text-slate-600 truncate font-mono select-all"></span>
+                </div>
+
+                <!-- Botones de Acción: Copiar, Compartir y Descargar PNG -->
+                <div class="mt-5 space-y-2.5">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button 
+                            id="copy-link-btn" 
+                            onclick="copyCatalogLink()" 
+                            class="inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition-all active:scale-95"
+                        >
+                            <i id="copy-icon" class="fa-regular fa-copy"></i>
+                            <span id="copy-text">Copiar enlace</span>
+                        </button>
+
+                        <button 
+                            onclick="nativeShareCatalog()" 
+                            class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition-all active:scale-95"
+                        >
+                            <i class="fa-solid fa-share-nodes"></i>
+                            <span>Compartir</span>
+                        </button>
+                    </div>
+
+                    <button 
+                        onclick="downloadQRCode()" 
+                        class="w-full inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold py-2.5 px-4 rounded-xl transition-all active:scale-95"
+                    >
+                        <i class="fa-solid fa-download text-slate-500"></i>
+                        <span>Descargar QR (PNG)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- CONFIGURACIÓN Y LÓGICA DEL CATÁLOGO                                   -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * 1. CONFIGURACIÓN GENERAL DE LA TIENDA
+         * Modifica aquí el nombre, descripción, número de WhatsApp (52 + 10 dígitos para México) y moneda.
+         */
+        const STORE_CONFIG = {
+            name: "ATELIER & CO.",
+            description: "Catálogo Curado • Consulta directa vía WhatsApp",
+            whatsappPhone: "5215512345678",
+            currency: "MXN"
+        };
+
+        /**
+         * 2. CATÁLOGO DE PRODUCTOS (8 productos organizados en 4 categorías)
+         * Puedes editar, eliminar o añadir nuevos objetos siguiendo exactamente esta estructura.
+         * Valores permitidos en badge: "Nuevo", "Destacado", "Agotado", o null si no lleva etiqueta.
+         */
+        const PRODUCTS_DATA = [
+            {
+                id: 101,
+                name: "Audífonos Inalámbricos Studio ANC",
+                category: "Electrónica",
+                price: 2490,
+                badge: "Destacado",
+                image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Cancelación activa de ruido híbrida, 35 horas de batería y almohadillas de espuma viscoelástica.",
+                specs: [
+                    "Bluetooth 5.3 multipunto (conecta 2 dispositivos a la vez)",
+                    "Autonomía de hasta 35 horas con carga rápida USB-C",
+                    "Micrófonos con reducción de ruido ambiental para llamadas",
+                    "Incluye estuche rígido de viaje y cable auxiliar"
+                ]
+            },
+            {
+                id: 102,
+                name: "Teclado Mecánico Inalámbrico 75%",
+                category: "Electrónica",
+                price: 1850,
+                badge: "Nuevo",
+                image: "https://images.unsplash.com/photo-1595225476474-87563907a212?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Chasis de aluminio anodizado, switches táctiles silenciosos y compatibilidad Mac/Windows.",
+                specs: [
+                    "Formato compacto 75% (84 teclas) con teclas PBT",
+                    "Conexión triple: Bluetooth, receptor 2.4 GHz y cable USB-C",
+                    "Retroiluminación blanca regulable en 15 niveles",
+                    "Batería recargable de 4000 mAh"
+                ]
+            },
+            {
+                id: 201,
+                name: "Lámpara de Mesa Escandinava",
+                category: "Hogar y Decoración",
+                price: 1190,
+                badge: "Nuevo",
+                image: "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Estructura minimalista en metal mate con luz cálida regulable ideal para lectura o escritorio.",
+                specs: [
+                    "Altura total: 42 cm / Diámetro de pantalla: 26 cm",
+                    "Regulador táctil de 3 intensidades de luz cálida (2700K)",
+                    "Base pesada con almohadilla antideslizante",
+                    "Foco LED de bajo consumo incluido"
+                ]
+            },
+            {
+                id: 202,
+                name: "Florero Artesanal de Cerámica Mate",
+                category: "Hogar y Decoración",
+                price: 680,
+                badge: null,
+                image: "https://images.unsplash.com/photo-1578500494198-246f612d3b3d?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Pieza decorativa torneada a mano con textura orgánica en tono arena natural.",
+                specs: [
+                    "Cerámica de alta temperatura con interior esmaltado impermeable",
+                    "Dimensiones: 24 cm de alto x 13 cm de diámetro",
+                    "Apto para flores naturales o arreglos secos",
+                    "Acabado mate suave al tacto"
+                ]
+            },
+            {
+                id: 301,
+                name: "Mochila Urbana Impermeable 16\"",
+                category: "Accesorios",
+                price: 1450,
+                badge: "Destacado",
+                image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Tejido repelente al agua, compartimento acolchado para laptop y cierres ocultos.",
+                specs: [
+                    "Capacidad de 20 litros con bolsillo dedicado para laptop de 16\"",
+                    "Lona reciclada resistente a lluvia y abrasión",
+                    "Correa trasera para sujetar a equipaje de mano",
+                    "Respaldo ergonómico con malla transpirable"
+                ]
+            },
+            {
+                id: 302,
+                name: "Carcasa Minimalista de Piel Vegana",
+                category: "Accesorios",
+                price: 540,
+                badge: "Agotado",
+                image: "https://images.unsplash.com/photo-1601593346740-925612772716?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Acabado suave de microfibra reciclada con anillo magnético integrado y botones metálicos.",
+                specs: [
+                    "Compatible con carga inalámbrica magnética",
+                    "Interior forrado en gamuza suave anti-rayaduras",
+                    "Bordes elevados para protección de cámara y pantalla",
+                    "Disponible bajo pedido para modelos recientes"
+                ]
+            },
+            {
+                id: 401,
+                name: "Café de Especialidad Chiapas Altura (500g)",
+                category: "Café y Gourmet",
+                price: 360,
+                badge: "Destacado",
+                image: "https://images.unsplash.com/photo-1559525839-b184a4d698c7?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Tueste medio artesanal con notas a cacao oscuro, nuez tostada y caramelo suave.",
+                specs: [
+                    "100% Arábica cultivado a 1,450 m s. n. m. en Jaltenango, Chiapas",
+                    "Disponible en grano entero o molido (filtro, prensa o espresso)",
+                    "Bolsa con válvula desgasificadora y cierre hermético",
+                    "Tostado semanalmente en lotes pequeños"
+                ]
+            },
+            {
+                id: 402,
+                name: "Cafetera Prensa Francesa Acero Inox",
+                category: "Café y Gourmet",
+                price: 790,
+                badge: "Nuevo",
+                image: "https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=800&q=80",
+                shortDesc: "Doble pared térmica de acero inoxidable 304 que mantiene el café caliente por más tiempo.",
+                specs: [
+                    "Capacidad de 1,000 ml (rinde hasta 8 tazas)",
+                    "Sistema de doble filtro de malla fina sin sedimentos",
+                    "Exterior frío al tacto con asa ergonómica",
+                    "Fácil limpieza, apta para lavavajillas"
+                ]
+            }
+        ];
+
+        // =====================================================================
+        // ESTADO DE LA APLICACIÓN
+        // =====================================================================
+        let state = {
+            activeCategory: "Todos",
+            searchQuery: "",
+            sortBy: "default",
+            qrInstance: null
+        };
+
+        // Formateador oficial a Pesos Mexicanos (MXN)
+        const formatCurrencyMXN = (amount) => {
+            return new Intl.NumberFormat("es-MX", {
+                style: "currency",
+                currency: STORE_CONFIG.currency,
+                minimumFractionDigits: 2
+            }).format(amount);
+        };
+
+        // Generador de enlace de WhatsApp para un producto
+        const buildProductWhatsAppURL = (product) => {
+            const text = `Hola ${STORE_CONFIG.name}, me interesa consultar sobre este artículo de su catálogo:\n• *${product.name}*\n• Categoría: ${product.category}\n• Precio publicado: ${formatCurrencyMXN(product.price)}\n¿Me podrían confirmar disponibilidad?`;
+            return `https://wa.me/${STORE_CONFIG.whatsappPhone}?text=${encodeURIComponent(text)}`;
+        };
+
+        // =====================================================================
+        // INICIALIZACIÓN
+        // =====================================================================
+        document.addEventListener("DOMContentLoaded", () => {
+            // Cargar datos de STORE_CONFIG en la interfaz
+            document.title = `${STORE_CONFIG.name} | Catálogo en Línea`;
+            document.getElementById("header-store-name").textContent = STORE_CONFIG.name;
+            document.getElementById("header-store-desc").textContent = STORE_CONFIG.description;
+            document.getElementById("footer-store-name").textContent = STORE_CONFIG.name;
+
+            const generalWaMsg = encodeURIComponent(`Hola ${STORE_CONFIG.name}, vengo de su catálogo en línea y me gustaría hacer una consulta.`);
+            document.getElementById("footer-wa-link").href = `https://wa.me/${STORE_CONFIG.whatsappPhone}?text=${generalWaMsg}`;
+
+            renderCategoryPills();
+            renderProducts();
+        });
+
+        // =====================================================================
+        // RENDERIZADO DE PÍLDORAS DE CATEGORÍAS
+        // =====================================================================
+        function renderCategoryPills() {
+            const container = document.getElementById("category-pills");
+            const uniqueCategories = ["Todos", ...new Set(PRODUCTS_DATA.map(item => item.category))];
+
+            container.innerHTML = uniqueCategories.map(category => {
+                const count = category === "Todos"
+                    ? PRODUCTS_DATA.length
+                    : PRODUCTS_DATA.filter(p => p.category === category).length;
+
+                const isActive = state.activeCategory === category;
+                const pillStyle = isActive
+                    ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900";
+
+                const counterStyle = isActive
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-500";
+
+                return `
+                    <button 
+                        onclick="selectCategory('${category}')"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold border whitespace-nowrap transition-all cursor-pointer ${pillStyle}"
+                    >
+                        <span>${category}</span>
+                        <span class="px-1.5 py-0.5 rounded-full text-[11px] font-bold ${counterStyle}">${count}</span>
+                    </button>
+                `;
+            }).join("");
+        }
+
+        // =====================================================================
+        // FILTRADO, ORDENAMIENTO Y RENDERIZADO DE TARJETAS
+        // =====================================================================
+        function getFilteredProducts() {
+            const q = state.searchQuery.toLowerCase().trim();
+
+            return PRODUCTS_DATA.filter(product => {
+                const matchesCategory = state.activeCategory === "Todos" || product.category === state.activeCategory;
+                const matchesQuery = !q ||
+                    product.name.toLowerCase().includes(q) ||
+                    product.shortDesc.toLowerCase().includes(q) ||
+                    product.category.toLowerCase().includes(q);
+                return matchesCategory && matchesQuery;
+            }).sort((a, b) => {
+                if (state.sortBy === "price-asc") return a.price - b.price;
+                if (state.sortBy === "price-desc") return b.price - a.price;
+                return 0;
+            });
+        }
+
+        function getBadgeClasses(badge) {
+            if (!badge) return "";
+            const normalized = badge.toLowerCase();
+            if (normalized === "nuevo") return "bg-indigo-600 text-white";
+            if (normalized === "destacado") return "bg-amber-500 text-white";
+            if (normalized === "agotado") return "bg-slate-700 text-white";
+            return "bg-emerald-600 text-white";
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById("products-grid");
+            const emptyState = document.getElementById("empty-state");
+            const countMobile = document.getElementById("results-count");
+            const countDesktop = document.getElementById("results-count-desktop");
+
+            const filtered = getFilteredProducts();
+            const label = `${filtered.length} ${filtered.length === 1 ? "producto encontrado" : "productos encontrados"}`;
+            countMobile.textContent = label;
+            countDesktop.textContent = label;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = "";
+                grid.classList.add("hidden");
+                emptyState.classList.remove("hidden");
+                return;
+            }
+
+            grid.classList.remove("hidden");
+            emptyState.classList.add("hidden");
+
+            grid.innerHTML = filtered.map(product => {
+                const isSoldOut = product.badge && product.badge.toLowerCase() === "agotado";
+                const waUrl = buildProductWhatsAppURL(product);
+
+                return `
+                    <article class="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-2xs hover:shadow-lg hover:border-slate-300 transition-all duration-300 flex flex-col">
+                        
+                        <!-- Imagen con Vista Rápida -->
+                        <div onclick="openProductModal(${product.id})" class="relative aspect-[4/3] bg-slate-100 overflow-hidden cursor-pointer">
+                            <img 
+                                src="${product.image}" 
+                                alt="${product.name}" 
+                                loading="lazy"
+                                onerror="this.src='https://placehold.co/600x450/e2e8f0/475569?text=Imagen+no+disponible'"
+                                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${isSoldOut ? 'opacity-75 grayscale-[30%]' : ''}"
+                            >
+
+                            ${product.badge ? `
+                                <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg text-[11px] font-bold tracking-wide shadow-xs ${getBadgeClasses(product.badge)}">
+                                    ${product.badge}
+                                </span>
+                            ` : ""}
+
+                            <button 
+                                onclick="event.stopPropagation(); openProductModal(${product.id})"
+                                class="absolute bottom-3 right-3 bg-white/95 hover:bg-slate-900 text-slate-800 hover:text-white px-3 py-1.5 rounded-xl text-xs font-semibold shadow-sm backdrop-blur-xs transition-all flex items-center gap-1.5"
+                            >
+                                <i class="fa-regular fa-eye"></i>
+                                <span>Vista rápida</span>
+                            </button>
+                        </div>
+
+                        <!-- Información de la Tarjeta -->
+                        <div class="p-5 flex-1 flex flex-col justify-between">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                    ${product.category}
+                                </span>
+                                <h2 onclick="openProductModal(${product.id})" class="text-base font-bold text-slate-900 mt-1 group-hover:text-emerald-600 transition-colors cursor-pointer line-clamp-2">
+                                    ${product.name}
+                                </h2>
+                                <p class="text-xs text-slate-500 mt-2 line-clamp-2 leading-relaxed">
+                                    ${product.shortDesc}
+                                </p>
+                            </div>
+
+                            <!-- Precio en MXN y Botón WhatsApp -->
+                            <div class="mt-5 pt-4 border-t border-slate-100">
+                                <div class="flex items-baseline justify-between mb-3">
+                                    <span class="text-lg font-extrabold text-slate-900">
+                                        ${formatCurrencyMXN(product.price)}
+                                    </span>
+                                    <span class="text-[11px] font-medium text-slate-400">MXN</span>
+                                </div>
+
+                                <a 
+                                    href="${waUrl}" 
+                                    target="_blank" 
+                                    class="w-full inline-flex items-center justify-center gap-2 ${isSoldOut ? 'bg-slate-800 hover:bg-slate-900' : 'bg-emerald-600 hover:bg-emerald-700'} text-white text-xs font-semibold py-2.5 px-4 rounded-xl shadow-2xs transition-all active:scale-[0.98]"
+                                >
+                                    <i class="fa-brands fa-whatsapp text-base"></i>
+                                    <span>${isSoldOut ? 'Consultar resurtido' : 'Consultar por WhatsApp'}</span>
+                                </a>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join("");
+        }
+
+        // =====================================================================
+        // CONTROLES DE BÚSQUEDA Y FILTRO
+        // =====================================================================
+        function selectCategory(category) {
+            state.activeCategory = category;
+            renderCategoryPills();
+            renderProducts();
+        }
+
+        function handleSearch(value) {
+            state.searchQuery = value;
+            const clearBtn = document.getElementById("clear-search-btn");
+            if (value.trim().length > 0) {
+                clearBtn.classList.remove("hidden");
+            } else {
+                clearBtn.classList.add("hidden");
+            }
+            renderProducts();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById("search-input");
+            input.value = "";
+            handleSearch("");
+            input.focus();
+        }
+
+        function handleSort(value) {
+            state.sortBy = value;
+            renderProducts();
+        }
+
+        function resetFilters(event) {
+            if (event) event.preventDefault();
+            state.activeCategory = "Todos";
+            state.searchQuery = "";
+            state.sortBy = "default";
+            document.getElementById("search-input").value = "";
+            document.getElementById("clear-search-btn").classList.add("hidden");
+            document.getElementById("sort-select").value = "default";
+            renderCategoryPills();
+            renderProducts();
+        }
+
+        // =====================================================================
+        // MODAL DE VISTA RÁPIDA DE PRODUCTO
+        // =====================================================================
+        function openProductModal(productId) {
+            const product = PRODUCTS_DATA.find(p => p.id === productId);
+            if (!product) return;
+
+            const isSoldOut = product.badge && product.badge.toLowerCase() === "agotado";
+
+            document.getElementById("modal-category").textContent = product.category;
+            document.getElementById("modal-title").textContent = product.name;
+            document.getElementById("modal-price").textContent = `${formatCurrencyMXN(product.price)} MXN`;
+            document.getElementById("modal-description").textContent = product.shortDesc;
+
+            const img = document.getElementById("modal-image");
+            img.src = product.image;
+            img.onerror = () => { img.src = "https://placehold.co/600x600/e2e8f0/475569?text=Producto"; };
+
+            const badgeEl = document.getElementById("modal-badge");
+            if (product.badge) {
+                badgeEl.textContent = product.badge;
+                badgeEl.className = `absolute top-3 left-3 px-2.5 py-1 rounded-lg text-xs font-bold shadow-xs ${getBadgeClasses(product.badge)}`;
+                badgeEl.classList.remove("hidden");
+            } else {
+                badgeEl.classList.add("hidden");
+            }
+
+            const specsContainer = document.getElementById("modal-specs");
+            specsContainer.innerHTML = product.specs.map(spec => `
+                <li class="flex items-start gap-2">
+                    <i class="fa-solid fa-check text-emerald-500 mt-1 text-xs shrink-0"></i>
+                    <span>${spec}</span>
+                </li>
+            `).join("");
+
+            const waBtn = document.getElementById("modal-wa-btn");
+            waBtn.href = buildProductWhatsAppURL(product);
+            waBtn.querySelector("span").textContent = isSoldOut ? "Consultar disponibilidad por WhatsApp" : "Consultar por WhatsApp";
+
+            const soldOutNote = document.getElementById("modal-soldout-note");
+            if (isSoldOut) {
+                soldOutNote.classList.remove("hidden");
+            } else {
+                soldOutNote.classList.add("hidden");
+            }
+
+            const modal = document.getElementById("product-modal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            document.body.style.overflow = "hidden";
+        }
+
+        function closeProductModal(event) {
+            if (event && event.target.id !== "product-modal") return;
+            const modal = document.getElementById("product-modal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+            document.body.style.overflow = "";
+        }
+
+        // =====================================================================
+        // MODAL COMPARTIR / CÓDIGO QR DINÁMICO
+        // =====================================================================
+        function openShareModal() {
+            const currentUrl = window.location.href;
+            document.getElementById("current-url-text").textContent = currentUrl;
+
+            const qrContainer = document.getElementById("qrcode-container");
+            qrContainer.innerHTML = ""; // Limpiar generación previa
+
+            // Generar código QR dinámico apuntando a window.location.href
+            state.qrInstance = new QRCode(qrContainer, {
+                text: currentUrl,
+                width: 176,
+                height: 176,
+                colorDark: "#0f172a",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+
+            const modal = document.getElementById("share-modal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            document.body.style.overflow = "hidden";
+        }
+
+        function closeShareModal(event) {
+            if (event && event.target.id !== "share-modal") return;
+            const modal = document.getElementById("share-modal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+            document.body.style.overflow = "";
+        }
+
+        // a) Copiar enlace al portapapeles con confirmación visual
+        function copyCatalogLink() {
+            const currentUrl = window.location.href;
+            const copyTextEl = document.getElementById("copy-text");
+            const copyIconEl = document.getElementById("copy-icon");
+            const copyBtnEl = document.getElementById("copy-link-btn");
+
+            const showCopiedFeedback = () => {
+                copyTextEl.textContent = "¡Enlace copiado!";
+                copyIconEl.className = "fa-solid fa-check text-emerald-400";
+                copyBtnEl.classList.replace("bg-slate-900", "bg-slate-800");
+
+                setTimeout(() => {
+                    copyTextEl.textContent = "Copiar enlace";
+                    copyIconEl.className = "fa-regular fa-copy";
+                    copyBtnEl.classList.replace("bg-slate-800", "bg-slate-900");
+                }, 2200);
+            };
+
+            // Uso compatible con iFrames y navegadores modernos
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(currentUrl)
+                    .then(showCopiedFeedback)
+                    .catch(() => fallbackCopyText(currentUrl, showCopiedFeedback));
+            } else {
+                fallbackCopyText(currentUrl, showCopiedFeedback);
+            }
+        }
+
+        function fallbackCopyText(text, callback) {
+            const tempInput = document.createElement("textarea");
+            tempInput.value = text;
+            tempInput.style.position = "fixed";
+            tempInput.style.opacity = "0";
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand("copy");
+                if (callback) callback();
+            } catch (err) {
+                console.error("Error al copiar enlace:", err);
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        // b) Compartir nativo del navegador con fallback a copiar enlace
+        async function nativeShareCatalog() {
+            const shareData = {
+                title: STORE_CONFIG.name,
+                text: `${STORE_CONFIG.name} — ${STORE_CONFIG.description}`,
+                url: window.location.href
+            };
+
+            if (navigator.share) {
+                try {
+                    await navigator.share(shareData);
+                } catch (err) {
+                    // Si el usuario cancela el diálogo nativo no hacemos nada
+                    if (err.name !== "AbortError") {
+                        copyCatalogLink();
+                    }
+                }
+            } else {
+                // Fallback automático en navegadores de escritorio sin API nativa
+                copyCatalogLink();
+            }
+        }
+
+        // c) Descargar el código QR generado como archivo PNG
+        function downloadQRCode() {
+            const qrContainer = document.getElementById("qrcode-container");
+            const canvas = qrContainer.querySelector("canvas");
+            const img = qrContainer.querySelector("img");
+
+            let dataUrl = "";
+            if (canvas) {
+                dataUrl = canvas.toDataURL("image/png");
+            } else if (img && img.src) {
+                dataUrl = img.src;
+            }
+
+            if (!dataUrl) return;
+
+            const downloadLink = document.createElement("a");
+            const cleanStoreName = STORE_CONFIG.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            downloadLink.href = dataUrl;
+            downloadLink.download = `qr-catalogo-${cleanStoreName}.png`;
+            document.body.appendChild(downloadLink);
+            downloadLink.click();
+            document.body.removeChild(downloadLink);
+        }
+
+        // Cerrar modales con la tecla Escape
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") {
+                closeProductModal();
+                closeShareModal();
+            }
+        });
+    </script>
+</body>
+</html>
